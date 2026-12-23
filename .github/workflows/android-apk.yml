@@ -7,6 +7,9 @@ on:
     branches:
       - main
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -24,7 +27,7 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
-          packages: |
+          packages: >-
             platform-tools
             platforms;android-35
             build-tools;35.0.0
@@ -34,12 +37,19 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Build debug APK
+      - name: Verify Android SDK
+        run: |
+          java -version
+          gradle --version
+          sdkmanager --list_installed
+
+      - name: Build HURRY Debug APK
         run: gradle assembleDebug
 
-      - name: Upload APK
+      - name: Upload HURRY APK
         uses: actions/upload-artifact@v4
         with:
           name: HURRY-debug-APK
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+          retention-days: 7
