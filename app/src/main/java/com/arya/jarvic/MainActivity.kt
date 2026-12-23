@@ -1,3 +1,4 @@
+
 package com.arya.jarvic
 
 import android.content.Intent
@@ -37,91 +38,310 @@ private val Panel = Color(0xFF121C2D)
 private val Cyan = Color(0xFF36C8F4)
 
 class MainActivity : ComponentActivity() {
+
     private var tts: TextToSpeech? = null
+    private var ttsReady = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        tts = TextToSpeech(this) { status -> if (status == TextToSpeech.SUCCESS) tts?.language = Locale("hi", "IN") }
-        setContent { JarvicScreen(onSpeak = { speak(it) }) }
+
+        tts = TextToSpeech(this) { status ->
+            if (status == TextToSpeech.SUCCESS) {
+                val result = tts?.setLanguage(Locale("hi", "IN"))
+                ttsReady = result != TextToSpeech.LANG_MISSING_DATA &&
+                        result != TextToSpeech.LANG_NOT_SUPPORTED
+            }
+        }
+
+        setContent {
+            HurryScreen(
+                onSpeak = { speak(it) }
+            )
+        }
     }
-    private fun speak(text: String) { tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvic_reply") }
-    override fun onDestroy() { tts?.stop(); tts?.shutdown(); super.onDestroy() }
+
+    private fun speak(text: String) {
+        if (ttsReady && text.isNotBlank()) {
+            tts?.speak(
+                text,
+                TextToSpeech.QUEUE_FLUSH,
+                null,
+                "hurry_reply"
+            )
+        }
+    }
+
+    override fun onDestroy() {
+        tts?.stop()
+        tts?.shutdown()
+        tts = null
+        super.onDestroy()
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun JarvicScreen(onSpeak: (String) -> Unit, vm: JarvicViewModel = viewModel()) {
-    val context = LocalContext.current
+private fun HurryScreen(
+    onSpeak: (String) -> Unit,
+    vm: JarvicViewModel = viewModel()
+) {
     val messages by vm.messages.collectAsState()
     val busy by vm.busy.collectAsState()
+
     var input by remember { mutableStateOf("") }
     var speakReplies by remember { mutableStateOf(true) }
 
-    val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
-        if (!spoken.isNullOrBlank()) { input = spoken; vm.send(spoken); input = "" }
+    val speechLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+
+        val spoken = result.data
+            ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+            ?.firstOrNull()
+
+        if (!spoken.isNullOrBlank()) {
+            input = spoken
+            vm.send(spoken)
+            input = ""
+        }
     }
 
-    MaterialTheme(colorScheme = darkColorScheme(
-        primary = Cyan, background = Navy, surface = Panel,
-        onBackground = Color.White, onSurface = Color.White
-    )) {
-        Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF101E34), Navy)))) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+    MaterialTheme(
+        colorScheme = darkColorScheme(
+            primary = Cyan,
+            background = Navy,
+            surface = Panel,
+            onBackground = Color.White,
+            onSurface = Color.White
+        )
+    ) {
+
+        Column(
+            Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color(0xFF101E34), Navy)
+                    )
+                )
+        ) {
+
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 18.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+
                 Column(Modifier.weight(1f)) {
-                    Text("JARVIC", color = Cyan, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black)
-                    Text("PERSONAL AI ASSISTANT", color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
+                    Text(
+                        "HURRY",
+                        color = Cyan,
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Black
+                    )
+
+                    Text(
+                        "YOUR PERSONAL AI ASSISTANT",
+                        color = Color.LightGray,
+                        style = MaterialTheme.typography.labelSmall
+                    )
                 }
-                Text("● ONLINE", color = Color(0xFF69E6A6), style = MaterialTheme.typography.labelMedium)
+
+                Text(
+                    "● READY",
+                    color = Color(0xFF69E6A6),
+                    style = MaterialTheme.typography.labelMedium
+                )
             }
-            Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp).background(Panel, RoundedCornerShape(18.dp)).padding(14.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(12.dp).background(Cyan, CircleShape))
-                    Spacer(Modifier.width(10.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text("Voice & chat mode", fontWeight = FontWeight.SemiBold)
-                        Text("Hindi + English • Tap mic to speak", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
-                    }
-                    Switch(checked = speakReplies, onCheckedChange = { speakReplies = it })
+
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .background(Panel, RoundedCornerShape(18.dp))
+                    .padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+
+                Box(
+                    Modifier
+                        .size(12.dp)
+                        .background(Cyan, CircleShape)
+                )
+
+                Spacer(Modifier.width(10.dp))
+
+                Column(Modifier.weight(1f)) {
+                    Text("Voice & Chat Assistant", fontWeight = FontWeight.SemiBold)
+
+                    Text(
+                        "Hindi + English • Tap mic to speak",
+                        color = Color.LightGray,
+                        style = MaterialTheme.typography.bodySmall
+                    )
                 }
+
+                Switch(
+                    checked = speakReplies,
+                    onCheckedChange = { speakReplies = it }
+                )
             }
-            LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp), contentPadding = PaddingValues(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+
+            LazyColumn(
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                contentPadding = PaddingValues(vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+
                 itemsIndexed(messages) { _, msg ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = if (msg.fromUser) Arrangement.End else Arrangement.Start) {
-                        Column(Modifier.widthIn(max = 310.dp).background(if (msg.fromUser) Color(0xFF164D68) else Panel, RoundedCornerShape(18.dp)).padding(14.dp)) {
-                            Text(if (msg.fromUser) "YOU" else "JARVIC", color = if (msg.fromUser) Color(0xFF9DEBFF) else Cyan, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = if (msg.fromUser)
+                            Arrangement.End else Arrangement.Start
+                    ) {
+
+                        Column(
+                            Modifier
+                                .widthIn(max = 310.dp)
+                                .background(
+                                    if (msg.fromUser)
+                                        Color(0xFF164D68)
+                                    else Panel,
+                                    RoundedCornerShape(18.dp)
+                                )
+                                .padding(14.dp)
+                        ) {
+
+                            Text(
+                                if (msg.fromUser) "YOU" else "HURRY",
+                                color = if (msg.fromUser)
+                                    Color(0xFF9DEBFF)
+                                else Cyan,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+
                             Spacer(Modifier.height(5.dp))
+
                             Text(msg.text, color = Color.White)
+
                             if (!msg.fromUser && speakReplies) {
-                                TextButton(onClick = { onSpeak(msg.text) }, contentPadding = PaddingValues(0.dp)) { Text("▶ Listen", color = Cyan) }
+                                TextButton(
+                                    onClick = { onSpeak(msg.text) },
+                                    contentPadding = PaddingValues(0.dp)
+                                ) {
+                                    Text("▶ Listen", color = Cyan)
+                                }
                             }
                         }
                     }
                 }
-                if (busy) item { Text("JARVIC is thinking…", color = Cyan, modifier = Modifier.padding(8.dp)) }
-            }
-            Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(
-                    value = input, onValueChange = { input = it }, modifier = Modifier.weight(1f),
-                    placeholder = { Text("Ask JARVIC anything…") }, singleLine = true,
-                    shape = RoundedCornerShape(28.dp),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                    keyboardActions = KeyboardActions(onSend = { vm.send(input); input = "" })
-                )
-                Spacer(Modifier.width(6.dp))
-                IconButton(onClick = {
-                    val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                        putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                        putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN")
-                        putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "hi-IN")
-                        putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to JARVIC")
+
+                if (busy) {
+                    item {
+                        Text(
+                            "HURRY is thinking...",
+                            color = Cyan,
+                            modifier = Modifier.padding(8.dp)
+                        )
                     }
-                    runCatching { speechLauncher.launch(intent) }
-                }, modifier = Modifier.size(48.dp).background(Panel, CircleShape)) { Icon(Icons.Default.Mic, "Speak", tint = Cyan) }
-                Spacer(Modifier.width(4.dp))
-                IconButton(onClick = { vm.send(input); input = "" }, enabled = input.isNotBlank() && !busy,
-                    modifier = Modifier.size(48.dp).background(Cyan, CircleShape)) { Icon(Icons.Default.Send, "Send", tint = Navy) }
+                }
             }
-            Text("JARVIC can make mistakes. Review actions before confirming.", color = Color.Gray, style = MaterialTheme.typography.labelSmall, modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 8.dp))
+
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+
+                OutlinedTextField(
+                    value = input,
+                    onValueChange = { input = it },
+                    modifier = Modifier.weight(1f),
+                    placeholder = { Text("Ask HURRY anything...") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(28.dp),
+                    keyboardOptions = KeyboardOptions(
+                        imeAction = ImeAction.Send
+                    ),
+                    keyboardActions = KeyboardActions(
+                        onSend = {
+                            if (input.isNotBlank() && !busy) {
+                                vm.send(input.trim())
+                                input = ""
+                            }
+                        }
+                    )
+                )
+
+                Spacer(Modifier.width(6.dp))
+
+                IconButton(
+                    onClick = {
+                        val intent = Intent(
+                            RecognizerIntent.ACTION_RECOGNIZE_SPEECH
+                        ).apply {
+                            putExtra(
+                                RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                                RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
+                            )
+                            putExtra(
+                                RecognizerIntent.EXTRA_LANGUAGE,
+                                "hi-IN"
+                            )
+                            putExtra(
+                                RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE,
+                                "hi-IN"
+                            )
+                            putExtra(
+                                RecognizerIntent.EXTRA_PROMPT,
+                                "Speak to HURRY"
+                            )
+                        }
+
+                        runCatching {
+                            speechLauncher.launch(intent)
+                        }
+                    },
+                    modifier = Modifier
+                        .size(48.dp)
+                        .background(Panel, CircleShape)
+                ) {
+                    Icon(Icons.Default.Mic, "Speak to HURRY", tint = Cyan)
+                }
+
+                Spacer(Modifier.width(4.dp))
+
+                IconButton(
+                    onClick = {
+                        if (input.isNotBlank() && !busy) {
+                            vm.send(input.trim())
+                            input = ""
+                        }
+                    },
+                    enabled = input.isNotBlank() && !busy,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .background(Cyan, CircleShape)
+                ) {
+                    Icon(Icons.Default.Send, "Send", tint = Navy)
+                }
+            }
+
+            Text(
+                "HURRY • Your personal assistant",
+                color = Color.Gray,
+                style = MaterialTheme.typography.labelSmall,
+                modifier = Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .padding(bottom = 8.dp)
+            )
         }
     }
 }
