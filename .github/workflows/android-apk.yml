@@ -18,6 +18,38 @@ jobs:
       - name: Checkout source
         uses: actions/checkout@v4
 
+      - name: Download HURRY Wake Word Model
+        run: |
+          MODEL_DIR="sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20"
+
+          curl -fL --retry 3 \
+            "https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models/${MODEL_DIR}.tar.bz2" \
+            -o kws-model.tar.bz2
+
+          tar -xjf kws-model.tar.bz2
+
+          python3 -m pip install --break-system-packages sherpa-onnx
+
+          echo "HURRY" > keywords_raw.txt
+
+          echo "HURRY @HURRY" > keywords_raw.txt
+
+          sherpa-onnx-cli text2token \
+            --tokens "${MODEL_DIR}/tokens.txt" \
+            --tokens-type phone+ppinyin \
+            --lexicon "${MODEL_DIR}/en.phone" \
+            keywords_raw.txt keywords.txt
+
+          mkdir -p app/src/main/assets/kws
+
+          cp "${MODEL_DIR}/encoder-epoch-13-avg-2-chunk-16-left-64.int8.onnx" app/src/main/assets/kws/
+          cp "${MODEL_DIR}/decoder-epoch-13-avg-2-chunk-16-left-64.onnx" app/src/main/assets/kws/
+          cp "${MODEL_DIR}/joiner-epoch-13-avg-2-chunk-16-left-64.int8.onnx" app/src/main/assets/kws/
+          cp "${MODEL_DIR}/tokens.txt" app/src/main/assets/kws/
+          cp keywords.txt app/src/main/assets/kws/
+
+          echo "Wake word model and keyword files prepared"
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
