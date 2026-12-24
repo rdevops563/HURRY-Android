@@ -1,6 +1,7 @@
 
 package com.arya.jarvic
 
+import android.content.res.AssetManager
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
@@ -16,7 +17,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 
 class WakeWordEngine(
-    private val assets: android.content.res.AssetManager
+    private val assets: AssetManager
 ) {
     companion object {
         private const val TAG = "HURRY_WAKE"
@@ -27,9 +28,6 @@ class WakeWordEngine(
     private val mainHandler = Handler(Looper.getMainLooper())
 
     @Volatile
-    private var worker: Thread? = null
-
-    @Volatile
     private var recorder: AudioRecord? = null
 
     @Volatile
@@ -38,6 +36,10 @@ class WakeWordEngine(
     @Volatile
     private var stream: com.k2fsa.sherpa.onnx.OnlineStream? = null
 
+    @Volatile
+    private var worker: Thread? = null
+
+    @Volatile
     var onWake: (() -> Unit)? = null
 
     fun start() {
@@ -72,14 +74,14 @@ class WakeWordEngine(
                 )
                 spotter = kws
 
-                val audioBufferSize = AudioRecord.getMinBufferSize(
+                val bufferSize = AudioRecord.getMinBufferSize(
                     SAMPLE_RATE,
                     AudioFormat.CHANNEL_IN_MONO,
                     AudioFormat.ENCODING_PCM_16BIT
                 )
 
-                check(audioBufferSize > 0) {
-                    "AudioRecord buffer unavailable: $audioBufferSize"
+                check(bufferSize > 0) {
+                    "Invalid microphone buffer size: $bufferSize"
                 }
 
                 val audio = AudioRecord(
@@ -87,7 +89,7 @@ class WakeWordEngine(
                     SAMPLE_RATE,
                     AudioFormat.CHANNEL_IN_MONO,
                     AudioFormat.ENCODING_PCM_16BIT,
-                    maxOf(audioBufferSize * 2, SAMPLE_RATE)
+                    maxOf(bufferSize * 2, SAMPLE_RATE)
                 )
 
                 check(audio.state == AudioRecord.STATE_INITIALIZED) {
@@ -95,6 +97,7 @@ class WakeWordEngine(
                 }
 
                 recorder = audio
+
                 val kwsStream = kws.createStream()
                 stream = kwsStream
 
@@ -102,10 +105,14 @@ class WakeWordEngine(
 
                 val buffer = ShortArray(1600)
 
-                Log.i(TAG, "HURRY wake-word listening started")
+                Log.i(TAG, "Wake-word listening started")
 
                 while (running.get()) {
-                    val count = audio.read(buffer, 0, buffer.size)
+                    val count = audio.read(
+                        buffer,
+                        0,
+                        buffer.size
+                    )
 
                     if (count <= 0) continue
 
@@ -124,10 +131,13 @@ class WakeWordEngine(
                         val result = kws.getResult(kwsStream)
 
                         if (result.keyword.isNotBlank()) {
-                            Log.i(TAG, "Keyword detected: ${result.keyword}")
+                            Log.i(
+                                TAG,
+                                "Wake word detected: ${result.keyword}"
+                            )
 
                             kws.reset(kwsStream)
-                            stop()
+                            running.set(false)
 
                             mainHandler.post {
                                 onWake?.invoke()
@@ -137,38 +147,46 @@ class WakeWordEngine(
                         }
                     }
                 }
-            } catch (e: Exception) {
-                Log.e(TAG, "Wake word engine error", e)
+
+            } catch (error: Exception) {
+                Log.e(TAG, "Wake-word engine error", error)
+
             } finally {
                 running.set(false)
 
                 try {
-                    recorder?.let {
-                        if (it.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
-                            it.stop()
+                    recorder?.let { audio ->
+                        if (
+                            audio.recordingState ==
+                            AudioRecord.RECORDSTATE_RECORDING
+                        ) {
+                            audio.stop()
                         }
-                        it.release()
+                        audio.release()
                     }
-                } catch (_: Exception) {
+                } catch (error: Exception) {
+                    Log.w(TAG, "AudioRecord release error", error)
                 }
 
                 recorder = null
 
                 try {
                     stream?.release()
-                } catch (_: Exception) {
+                } catch (error: Exception) {
+                    Log.w(TAG, "Stream release error", error)
                 }
 
                 stream = null
 
                 try {
                     spotter?.release()
-                } catch (_: Exception) {
+                } catch (error: Exception) {
+                    Log.w(TAG, "KeywordSpotter release error", error)
                 }
 
                 spotter = null
 
-                Log.i(TAG, "Wake word engine stopped")
+                Log.i(TAG, "Wake-word listening stopped")
             }
         }
     }
@@ -177,8 +195,16 @@ class WakeWordEngine(
         running.set(false)
 
         try {
-            recorder?.stop()
-        } catch (_: Exception) {
+            recorder?.let { audio ->
+                if (
+                    audio.recordingState ==
+                    AudioRecord.RECORDSTATE_RECORDING
+                ) {
+                    audio.stop()
+                }
+            }
+        } catch (error: Exception) {
+            Log.w(TAG, "Microphone stop error", error)
         }
     }
 
