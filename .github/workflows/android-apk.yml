@@ -46,6 +46,15 @@ jobs:
             --lexicon "${MODEL_DIR}/en.phone" \
             keywords_raw.txt keywords.txt
 
+          echo "========== GENERATED KEYWORDS =========="
+          cat keywords.txt
+
+          echo "========== HURRY IN ENGLISH LEXICON =========="
+          grep -i "^HURRY " "${MODEL_DIR}/en.phone" || true
+
+          echo "========== KEYWORD FILE SIZE =========="
+          wc -c keywords.txt
+
           mkdir -p app/src/main/assets/kws
 
           cp "${MODEL_DIR}/encoder-epoch-13-avg-2-chunk-16-left-64.int8.onnx" app/src/main/assets/kws/
