@@ -22,17 +22,20 @@ jobs:
         run: |
           MODEL_DIR="sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20"
 
+          sudo apt-get update
+          sudo apt-get install -y bzip2
+
           curl -fL --retry 3 \
             "https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models/${MODEL_DIR}.tar.bz2" \
             -o kws-model.tar.bz2
 
           tar -xjf kws-model.tar.bz2
 
-          python3 -m pip install --break-system-packages sherpa-onnx
-
-          echo "HURRY" > keywords_raw.txt
+          python3 -m pip install --user sherpa-onnx sentencepiece
 
           echo "HURRY @HURRY" > keywords_raw.txt
+
+          export PATH="$HOME/.local/bin:$PATH"
 
           sherpa-onnx-cli text2token \
             --tokens "${MODEL_DIR}/tokens.txt" \
@@ -48,7 +51,7 @@ jobs:
           cp "${MODEL_DIR}/tokens.txt" app/src/main/assets/kws/
           cp keywords.txt app/src/main/assets/kws/
 
-          echo "Wake word model and keyword files prepared"
+          echo "HURRY wake word model prepared"
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
