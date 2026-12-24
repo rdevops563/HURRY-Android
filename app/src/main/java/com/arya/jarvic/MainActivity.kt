@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.os.Bundle
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -43,13 +44,16 @@ private val Cyan = Color(0xFF36C8F4)
 class MainActivity : ComponentActivity() {
 
     private var tts: TextToSpeech? = null
+    private var ttsReady = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         tts = TextToSpeech(this) { status ->
             if (status == TextToSpeech.SUCCESS) {
-                tts?.language = Locale("hi", "IN")
+                val result = tts?.setLanguage(Locale("hi", "IN"))
+                ttsReady = result != TextToSpeech.LANG_MISSING_DATA &&
+                        result != TextToSpeech.LANG_NOT_SUPPORTED
             }
         }
 
@@ -61,17 +65,20 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun speak(text: String) {
-        tts?.speak(
-            text,
-            TextToSpeech.QUEUE_FLUSH,
-            null,
-            "hurry_reply"
-        )
+        if (ttsReady) {
+            tts?.speak(
+                text,
+                TextToSpeech.QUEUE_FLUSH,
+                null,
+                "hurry_reply"
+            )
+        }
     }
 
     override fun onDestroy() {
         tts?.stop()
         tts?.shutdown()
+        tts = null
         super.onDestroy()
     }
 }
@@ -90,6 +97,7 @@ private fun HurryScreen(
     var input by remember { mutableStateOf("") }
     var speakReplies by remember { mutableStateOf(true) }
     var wakeEnabled by remember { mutableStateOf(true) }
+
     var micPermission by remember {
         mutableStateOf(
             ContextCompat.checkSelfPermission(
@@ -118,10 +126,8 @@ private fun HurryScreen(
 
             if (!spoken.isNullOrBlank()) {
                 vm.send(spoken)
-            }
-
-            if (wakeEnabled && micPermission) {
-                wakeEngine.start()
+            } else {
+                Log.d("HURRY", "No speech recognised")
             }
         }
 
@@ -130,9 +136,6 @@ private fun HurryScreen(
             ActivityResultContracts.RequestPermission()
         ) { granted ->
             micPermission = granted
-            if (granted && wakeEnabled) {
-                wakeEngine.start()
-            }
         }
 
     fun openSpeechRecognition() {
@@ -155,16 +158,14 @@ private fun HurryScreen(
             )
             putExtra(
                 RecognizerIntent.EXTRA_PROMPT,
-                "HURRY is listening"
+                "HURRY is listening. Speak now."
             )
         }
 
-        runCatching {
+        try {
             speechLauncher.launch(intent)
-        }.onFailure {
-            if (wakeEnabled && micPermission) {
-                wakeEngine.start()
-            }
+        } catch (error: Exception) {
+            Log.e("HURRY", "Speech recognition launch failed", error)
         }
     }
 
@@ -176,13 +177,17 @@ private fun HurryScreen(
         }
     }
 
-    DisposableEffect(wakeEngine, wakeEnabled, micPermission) {
-
+    DisposableEffect(
+        wakeEngine,
+        wakeEnabled,
+        micPermission,
+        busy
+    ) {
         wakeEngine.onWake = {
             startSpeech = true
         }
 
-        if (wakeEnabled && micPermission) {
+        if (wakeEnabled && micPermission && !busy) {
             wakeEngine.start()
         } else {
             wakeEngine.stop()
@@ -201,6 +206,21 @@ private fun HurryScreen(
         }
     }
 
+    // Automatically speak every new assistant reply.
+    LaunchedEffect(messages, busy, speakReplies) {
+        val latest = messages.lastOrNull()
+
+        if (
+            !busy &&
+            speakReplies &&
+            messages.size > 1 &&
+            latest != null &&
+            !latest.fromUser
+        ) {
+            onSpeak(latest.text)
+        }
+    }
+
     MaterialTheme(
         colorScheme = darkColorScheme(
             primary = Cyan,
@@ -210,7 +230,6 @@ private fun HurryScreen(
             onSurface = Color.White
         )
     ) {
-
         Column(
             Modifier
                 .fillMaxSize()
@@ -249,15 +268,16 @@ private fun HurryScreen(
                 }
 
                 Text(
-                    if (wakeEnabled && wakeEngine.isRunning())
+                    if (wakeEnabled && micPermission && !busy)
                         "● LISTENING"
-                    else "● READY",
+                    else
+                        "● READY",
                     color = Color(0xFF69E6A6),
                     style = MaterialTheme.typography.labelMedium
                 )
             }
 
-            Box(
+            Row(
                 Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp)
@@ -265,39 +285,48 @@ private fun HurryScreen(
                         Panel,
                         RoundedCornerShape(18.dp)
                     )
-                    .padding(14.dp)
+                    .padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        Modifier
-                            .size(12.dp)
-                            .background(Cyan, CircleShape)
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        "Voice & chat mode",
+                        fontWeight = FontWeight.SemiBold
                     )
 
-                    Spacer(Modifier.width(10.dp))
-
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            "Voice & chat mode",
-                            fontWeight = FontWeight.SemiBold
-                        )
-
-                        Text(
-                            "Hindi + English • Say HURRY to wake",
-                            color = Color.LightGray,
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                    }
-
-                    Switch(
-                        checked = wakeEnabled,
-                        onCheckedChange = {
-                            wakeEnabled = it
-                        }
+                    Text(
+                        "Hindi + English • Say HURRY to wake",
+                        color = Color.LightGray,
+                        style = MaterialTheme.typography.bodySmall
                     )
                 }
+
+                Switch(
+                    checked = wakeEnabled,
+                    onCheckedChange = {
+                        wakeEnabled = it
+                    }
+                )
+            }
+
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "Voice replies",
+                    color = Color.LightGray,
+                    modifier = Modifier.weight(1f)
+                )
+
+                Switch(
+                    checked = speakReplies,
+                    onCheckedChange = {
+                        speakReplies = it
+                    }
+                )
             }
 
             LazyColumn(
@@ -308,7 +337,6 @@ private fun HurryScreen(
                 contentPadding = PaddingValues(vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-
                 itemsIndexed(messages) { _, msg ->
 
                     Row(
@@ -319,7 +347,6 @@ private fun HurryScreen(
                             else
                                 Arrangement.Start
                     ) {
-
                         Column(
                             Modifier
                                 .widthIn(max = 310.dp)
@@ -332,14 +359,12 @@ private fun HurryScreen(
                                 )
                                 .padding(14.dp)
                         ) {
-
                             Text(
                                 if (msg.fromUser) "YOU" else "HURRY",
-                                color =
-                                    if (msg.fromUser)
-                                        Color(0xFF9DEBFF)
-                                    else
-                                        Cyan,
+                                color = if (msg.fromUser)
+                                    Color(0xFF9DEBFF)
+                                else
+                                    Cyan,
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold
                             )
@@ -385,7 +410,6 @@ private fun HurryScreen(
                     .padding(12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-
                 OutlinedTextField(
                     value = input,
                     onValueChange = { input = it },
@@ -400,7 +424,7 @@ private fun HurryScreen(
                     ),
                     keyboardActions = KeyboardActions(
                         onSend = {
-                            if (input.isNotBlank()) {
+                            if (input.isNotBlank() && !busy) {
                                 vm.send(input)
                                 input = ""
                             }
